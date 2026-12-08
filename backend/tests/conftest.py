@@ -10,7 +10,9 @@ import secrets
 import tempfile
 
 _TMP_DIR = tempfile.mkdtemp(prefix="moneymate-tests-")
-os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_TMP_DIR, 'test.db')}"
+# Local runs use SQLite; CI sets DATABASE_URL to a PostgreSQL service container so
+# the same suite exercises the production dialect.
+os.environ.setdefault("DATABASE_URL", f"sqlite:///{os.path.join(_TMP_DIR, 'test.db')}")
 os.environ["JWT_SECRET_KEY"] = secrets.token_urlsafe(48)
 os.environ["ENVIRONMENT"] = "test"
 os.environ["BCRYPT_ROUNDS"] = "4"

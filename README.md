@@ -3,6 +3,8 @@
 A full-stack personal finance manager: accounts, categories, transactions, monthly budgets and reports.
 FastAPI + PostgreSQL on the back, React + TypeScript on the front, one `docker compose up` away.
 
+[![CI](https://github.com/youssef50505/moneymate/actions/workflows/ci.yml/badge.svg)](https://github.com/youssef50505/moneymate/actions/workflows/ci.yml)
+
 ![Dashboard](screenshots/dashboard.png)
 
 ## Contents
@@ -351,7 +353,7 @@ moneymate/
 - **Aggregation in SQL.** `extract('year'|'month')` groups monthly totals without dialect-specific functions, so the report queries work on both databases.
 - **The UI has no emoji.** Icons are inline SVG strokes; colour is used for category identity and for budget states (ok / near limit / over).
 - **Arabic first.** The document direction, number formatting and month names follow the selected language; Latin digits are used with Arabic labels so amounts stay easy to scan.
-- **Zero GitHub Actions.** Everything (tests, build, screenshots) runs from the Makefile, so the repository stays inside the account's Actions budget.
+- **CI on the free allowance only.** `.github/workflows/ci.yml` runs two jobs on `ubuntu-latest`: the backend suite against a real PostgreSQL 16 service container (including `alembic upgrade` -> `downgrade` -> `upgrade`), and the frontend type check, tests and production build. It uses only the standard hosted runners and the official setup actions, with no paid runners, no extra services and a concurrency group that cancels superseded runs.
 
 ## Verification
 
@@ -361,8 +363,9 @@ What was actually executed while building this repository:
 2. `pytest` - 71 tests passing on a database created by the migration.
 3. `tsc --noEmit`, `vitest run` (27 tests) and `vite build` - all clean.
 4. The API and the Vite dev server were started together, a demo account was seeded, and the eight screenshots in this README were captured from the live app by logging in through the UI.
+5. CI (`.github/workflows/ci.yml`) runs the migration cycle and the full backend suite against a PostgreSQL 16 service container, plus the frontend type check, tests and build on every push.
 
-Not executed here: `docker compose up` (no Docker daemon in the build environment) and a run against a live PostgreSQL server. The compose file, the nginx config and the PostgreSQL URL are written for that path and the migration SQL is PostgreSQL-compatible, but the container stack has not been booted.
+Not executed here: `docker compose up` (no Docker daemon in the build environment). The PostgreSQL path itself is covered by CI, which runs the migrations and the whole test suite against a PostgreSQL 16 container; the compose stack has not been booted end to end.
 
 ## Roadmap
 
