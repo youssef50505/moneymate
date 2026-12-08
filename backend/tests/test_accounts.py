@@ -114,3 +114,14 @@ def test_account_search(client, auth_headers, make_account):
     make_account(auth_headers, name="Cash")
     result = client.get("/api/v1/accounts", params={"search": "cib"}, headers=auth_headers).json()
     assert result["total"] == 1
+
+
+def test_account_search_treats_wildcards_as_text(client, auth_headers, make_account):
+    make_account(auth_headers, name="Cash")
+    make_account(auth_headers, name="Bank")
+
+    wildcard = client.get("/api/v1/accounts", params={"search": "%"}, headers=auth_headers)
+    underscore = client.get("/api/v1/accounts", params={"search": "_"}, headers=auth_headers)
+
+    assert wildcard.json()["total"] == 0
+    assert underscore.json()["total"] == 0

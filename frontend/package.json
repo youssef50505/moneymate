@@ -1,7 +1,7 @@
 {
   "name": "moneymate-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Youssef Hassan <yhsn50505@gmail.com>",
   "license": "MIT",
   "type": "module",

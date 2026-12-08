@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "MoneyMate API"
-    app_version: str = "1.0.0"
+    app_version: str = "1.0.1"
     environment: str = "development"
     api_v1_prefix: str = "/api/v1"
 

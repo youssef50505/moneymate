@@ -8,7 +8,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUser, DbSession, Pagination, paginate
 from app.core.errors import AppError
-from app.models import Category
+from app.core.text import like_pattern
+from app.models import Budget, Category, Transaction
 from app.schemas.category import CategoryCreate, CategoryOut, CategoryUpdate
 from app.schemas.common import Page
 from app.services.access import get_category
@@ -28,7 +29,7 @@ def list_categories(
     if kind:
         stmt = stmt.where(Category.kind == kind)
     if search:
-        stmt = stmt.where(Category.name.ilike(f"%{search.strip()}%"))
+        stmt = stmt.where(Category.name.ilike(like_pattern(search.strip()), escape="\\"))
     stmt = stmt.order_by(Category.kind.asc(), Category.name.asc())
 
     rows, total = paginate(db, stmt, pagination)
@@ -64,7 +65,27 @@ def update_category(
     category_id: uuid.UUID, payload: CategoryUpdate, user: CurrentUser, db: DbSession
 ) -> CategoryOut:
     category = get_category(db, category_id, user.id)
-    for field, value in payload.model_dump(exclude_unset=True, exclude_none=True).items():
+    patch = payload.model_dump(exclude_unset=True, exclude_none=True)
+    new_kind = patch.get("kind")
+    if new_kind is not None and new_kind != category.kind:
+        # A transaction or a budget that points at this category was validated
+        # against its current kind. Changing the kind underneath them would break
+        # the rule that a transaction's category matches the transaction's kind,
+        # and would leave a budget on an income category.
+        transactions = db.scalar(
+            select(func.count()).select_from(Transaction).where(Transaction.category_id == category.id)
+        )
+        budgets = db.scalar(
+            select(func.count()).select_from(Budget).where(Budget.category_id == category.id)
+        )
+        if transactions or budgets:
+            raise AppError(
+                400,
+                "category_kind_locked",
+                "This category is already used by transactions or a budget, so its kind cannot change. "
+                "Create a new category instead.",
+            )
+    for field, value in patch.items():
         setattr(category, field, value)
     try:
         db.commit()

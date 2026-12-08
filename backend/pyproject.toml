@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "moneymate-api"
-version = "1.0.0"
+version = "1.0.1"
 description = "MoneyMate REST API - accounts, categories, transactions, budgets and reports."
 requires-python = ">=3.10"
 license = { text = "MIT" }

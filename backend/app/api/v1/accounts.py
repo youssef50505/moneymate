@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession, Pagination
 from app.core.errors import AppError
+from app.core.text import like_pattern
 from app.models import Account, Transaction
 from app.schemas.account import AccountCreate, AccountOut, AccountUpdate
 from app.schemas.common import Page
@@ -75,7 +76,7 @@ def list_accounts(
     if not include_archived:
         stmt = stmt.where(Account.is_archived.is_(False))
     if search:
-        stmt = stmt.where(Account.name.ilike(f"%{search.strip()}%"))
+        stmt = stmt.where(Account.name.ilike(like_pattern(search.strip()), escape="\\"))
     stmt = stmt.order_by(Account.is_archived.asc(), Account.created_at.asc())
 
     count_stmt = select(func.count()).select_from(stmt.order_by(None).subquery())

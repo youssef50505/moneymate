@@ -155,7 +155,9 @@ Rules enforced by the schema and the API:
 | A transaction category must match the transaction kind | `POST/PATCH /transactions` |
 | Deleting a category keeps its transactions and clears the link | `ON DELETE SET NULL` |
 | Deleting a user or account removes their rows | `ON DELETE CASCADE` |
-| Archived accounts cannot receive new transactions | `POST /transactions` |
+| Archived accounts cannot receive new transactions | `POST/PATCH /transactions` |
+| A category used by a transaction or a budget cannot change kind | `PATCH /categories` |
+| `search` treats `%` and `_` as text, not wildcards | every list endpoint |
 
 ## Tech stack
 
@@ -193,7 +195,7 @@ Every list endpoint is paginated with `page` and `page_size` (max 100) and answe
 | GET | `/auth/me` | Current user |
 | GET | `/users/me` | Current profile |
 | PATCH | `/users/me` | Update name, currency, locale |
-| POST | `/users/me/password` | Change password (revokes all sessions) |
+| POST | `/users/me/password` | Change password (revokes every refresh token; access tokens already issued stay valid until they expire) |
 | GET | `/accounts` | List accounts with live balances |
 | POST | `/accounts` | Create an account |
 | GET | `/accounts/{id}` | Account detail |
@@ -297,8 +299,8 @@ Real numbers from the last run of this repository:
 
 | Suite | Tests | Result |
 | --- | --- | --- |
-| Backend (`pytest`) | 71 | all passing, **96%** line coverage of `app/` |
-| Frontend (`vitest`) | 27 | all passing |
+| Backend (`pytest`) | 79 | all passing, **96%** line coverage of `app/` |
+| Frontend (`vitest`) | 32 | all passing |
 | Frontend type check (`tsc --noEmit`) | - | clean |
 | Production build (`vite build`) | - | clean |
 
@@ -360,12 +362,41 @@ moneymate/
 What was actually executed while building this repository:
 
 1. `alembic upgrade head`, `downgrade base` and `upgrade head` again against SQLite - schema applies, reverts and reapplies.
-2. `pytest` - 71 tests passing on a database created by the migration.
-3. `tsc --noEmit`, `vitest run` (27 tests) and `vite build` - all clean.
+2. `pytest` - 79 tests passing on a database created by the migration.
+3. `tsc --noEmit`, `vitest run` (32 tests) and `vite build` - all clean.
 4. The API and the Vite dev server were started together, a demo account was seeded, and the eight screenshots in this README were captured from the live app by logging in through the UI.
 5. CI (`.github/workflows/ci.yml`) runs the migration cycle and the full backend suite against a PostgreSQL 16 service container, plus the frontend type check, tests and build on every push.
 
 Not executed here: `docker compose up` (no Docker daemon in the build environment). The PostgreSQL path itself is covered by CI, which runs the migrations and the whole test suite against a PostgreSQL 16 container; the compose stack has not been booted end to end.
+
+## Changelog
+
+### 1.0.1
+
+An independent audit of this repository (run after it was built) found five
+defects, each fixed with a test that failed first:
+
+- **A category's kind could change while transactions and budgets pointed at it.**
+  `PATCH /categories/{id}` accepted `{"kind": "income"}` on an expense category
+  that had expense transactions, which left those transactions on a category of
+  the wrong kind and broke the rule the API documents. It now answers
+  `400 category_kind_locked` and says to create a new category instead.
+- **`search` passed SQL wildcards straight through.** `?search=%` returned every
+  row and `?search=_` matched any single character, on transactions, accounts and
+  categories. `%`, `_` and `\` are escaped now, so the term is matched literally.
+- **An inverted date range was silently empty on the transaction list** while the
+  reports endpoints answered `400 invalid_range` for the same input. The list
+  endpoint now answers `400 invalid_range` too.
+- **A category-kind error message read "is a expense category ... for a income
+  transaction".** Both articles are `an` now.
+- **The dialogs had no focus handling.** Opening one left focus on the page
+  behind it, Tab walked out of the dialog, and closing it dropped focus on the
+  body. Focus now moves to the first control, Tab and Shift+Tab stay inside, and
+  closing returns focus to the control that opened the dialog.
+
+The README also overstated one thing: changing a password revokes every refresh
+token, but access tokens already issued stay valid until they expire, and the API
+reference says so now.
 
 ## Roadmap
 
@@ -388,7 +419,7 @@ MIT - see [LICENSE](LICENSE). Copyright (c) 2026 Youssef Hassan.
 - **الخلفية:** FastAPI + PostgreSQL + SQLAlchemy + Alembic (ترحيلات حقيقية، لا `create_all`)، تسجيل ودخول بـ JWT، كلمات مرور بـ bcrypt، وتحديث توكن آمن قابل للإلغاء.
 - **الواجهة:** React + TypeScript + Vite، صفحات: تسجيل الدخول، إنشاء حساب، لوحة التحكم، المعاملات، التصنيفات، الميزانيات، الملف الشخصي، مع رسوم بيانية حقيقية (Recharts) وواجهة عربية RTL وإنجليزية LTR بدون أي إيموجي.
 - **التشغيل:** `cp .env.example .env` ثم `make up` لتشغيل قاعدة البيانات والـAPI والواجهة عبر Docker Compose، أو التشغيل المحلي عبر `make api` و`make web`.
-- **الاختبارات:** 71 اختبار للخلفية و27 للواجهة، كلها ناجحة، وتغطية 96% للخلفية.
+- **الاختبارات:** 79 اختبار للخلفية و32 للواجهة، كلها ناجحة، وتغطية 96% للخلفية.
 - **الأمان:** لا توجد أي أسرار أو كلمات مرور داخل المستودع؛ كل القيم الحساسة من متغيرات البيئة.
 
 كل اللقطات في هذا الملف مأخوذة من التطبيق وهو يعمل فعلاً.

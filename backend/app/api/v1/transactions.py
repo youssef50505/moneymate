@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession, Pagination, paginate
 from app.core.errors import AppError
+from app.core.text import like_pattern
 from app.models import Category, Transaction
 from app.schemas.common import Page
 from app.schemas.transaction import TransactionCreate, TransactionOut, TransactionUpdate
@@ -49,7 +50,7 @@ def _validate_references(
         raise AppError(
             400,
             "category_kind_mismatch",
-            f"Category '{category.name}' is a {category.kind} category and cannot be used for a {kind} transaction.",
+            f"Category '{category.name}' is an {category.kind} category and cannot be used for an {kind} transaction.",
         )
     return category
 
@@ -66,6 +67,8 @@ def list_transactions(
     date_to: date | None = Query(default=None),
     search: str | None = Query(default=None, max_length=120),
 ) -> Page[TransactionOut]:
+    if date_from and date_to and date_from > date_to:
+        raise AppError(400, "invalid_range", "'date_from' must be on or before 'date_to'.")
     stmt = select(Transaction).options(*_EAGER).where(Transaction.user_id == user.id)
     if kind:
         stmt = stmt.where(Transaction.kind == kind)
@@ -82,7 +85,7 @@ def list_transactions(
             Transaction.occurred_at <= datetime.combine(date_to, time.max, tzinfo=timezone.utc)
         )
     if search:
-        stmt = stmt.where(Transaction.note.ilike(f"%{search.strip()}%"))
+        stmt = stmt.where(Transaction.note.ilike(like_pattern(search.strip()), escape="\\"))
     stmt = stmt.order_by(Transaction.occurred_at.desc(), Transaction.created_at.desc())
 
     rows, total = paginate(db, stmt, pagination)

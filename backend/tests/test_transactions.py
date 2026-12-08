@@ -206,3 +206,55 @@ def test_transactions_are_isolated_between_users(
         client.delete(f"/api/v1/transactions/{transaction['id']}", headers=other_headers).status_code
         == 404
     )
+
+
+def test_search_treats_like_wildcards_as_text(
+    client, auth_headers, make_account, make_category, make_transaction
+):
+    account = make_account(auth_headers)
+    category = make_category(auth_headers, name="Food", kind="expense")
+    make_transaction(auth_headers, account["id"], category_id=category["id"], note="abc")
+    make_transaction(auth_headers, account["id"], category_id=category["id"], note="xyz")
+
+    for term in ("%", "a%", "_"):
+        response = client.get("/api/v1/transactions", params={"search": term}, headers=auth_headers)
+        assert response.status_code == 200
+        assert response.json()["total"] == 0, term
+
+    exact = client.get("/api/v1/transactions", params={"search": "abc"}, headers=auth_headers)
+    assert exact.json()["total"] == 1
+
+
+def test_inverted_date_range_is_rejected(client, auth_headers):
+    response = client.get(
+        "/api/v1/transactions",
+        params={"date_from": "2026-05-01", "date_to": "2026-01-01"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_range"
+
+
+def test_category_kind_mismatch_message_reads_as_a_sentence(
+    client, auth_headers, make_account, make_category, make_transaction
+):
+    account = make_account(auth_headers)
+    expense = make_category(auth_headers, name="Food", kind="expense")
+    make_transaction(auth_headers, account["id"], category_id=expense["id"], amount=10)
+
+    response = client.post(
+        "/api/v1/transactions",
+        json={
+            "account_id": account["id"],
+            "category_id": expense["id"],
+            "kind": "income",
+            "amount": 10,
+            "occurred_at": "2026-12-05T10:00:00Z",
+        },
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 400
+    message = response.json()["error"]["message"]
+    assert "is an expense category and cannot be used for an income transaction" in message
